@@ -244,7 +244,7 @@ def main(args):
     
     trainer_model = EncoderTrainer(model, args, mean, std)
     
-    if args.checkpoint_path:
+    if args.checkpoint_path and not args.test_only:
         trainer_model.model = load_encoder_params(trainer_model.model, args.checkpoint_path)
 
     trainer_model.model = torch.compile(trainer_model.model, dynamic=True, fullgraph=False, disable=args.disable_compile)

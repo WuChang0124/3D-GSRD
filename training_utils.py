@@ -1,15 +1,35 @@
+from argparse import Namespace
+
 import torch
 import lightning as L
 from tqdm import tqdm
 
 
 def load_encoder_params(model, ckpt_path):
-    checkpoint = torch.load(ckpt_path,map_location='cpu')
+    # Lightning saves the parsed training arguments alongside the weights.
+    if hasattr(torch.serialization, 'safe_globals'):
+        with torch.serialization.safe_globals([Namespace]):
+            checkpoint = torch.load(ckpt_path, map_location='cpu', weights_only=True)
+    else:
+        checkpoint = torch.load(ckpt_path, map_location='cpu')
     state_dict = checkpoint['state_dict']
-    param_prefixes = ['model._orig_mod.encoder.node_embedding','model._orig_mod.encoder.edge_embedding','model._orig_mod.encoder.encoder_blocks','model._orig_mod.encoder.neigh_embedding','model._orig_mod.encoder.wf','model._orig_mod.encoder.node_proj','model._orig_mod.encoder.distance_expansion','model._orig_mod.encoder.out_norm_vec','model._orig_mod.encoder.norm1']
-    selected_params = {k: v for k, v in state_dict.items() if any(k.startswith(prefix) for prefix in param_prefixes)}
-    renamed_params = {k.replace('model._orig_mod.encoder.', ''): v for k, v in selected_params.items()}
-    model.load_state_dict(renamed_params, strict=False)
+    # torch.compile wraps the autoencoder in an extra _orig_mod module.
+    prefixes = ('model.encoder.', 'model._orig_mod.encoder.')
+    target = model.state_dict()
+    encoder_state = {}
+    for key, value in state_dict.items():
+        for prefix in prefixes:
+            if key.startswith(prefix):
+                name = key[len(prefix):]
+                if name in target and not name.startswith(('output_model.', 'prior_model.')):
+                    encoder_state[name] = value
+                break
+
+    matched = sum(name in encoder_state for name, _ in model.named_parameters())
+    if not matched:
+        raise ValueError('No matching pretrained encoder parameters found in checkpoint')
+    model.load_state_dict(encoder_state, strict=False)
+    print(f'Loaded {matched} pretrained encoder parameter tensors')
     return model
 
 class PeriodicTestCallback(L.Callback):

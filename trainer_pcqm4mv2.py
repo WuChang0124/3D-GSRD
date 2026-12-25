@@ -163,9 +163,9 @@ class AutoEncoderTrainer(L.LightningModule):
         else:
             prediction,_,_,_ = self.model(batch)
             target = batch.mask_coord_label
-        mae = float(np.mean(np.square(prediction.cpu().detach().numpy() - target.cpu().detach().numpy())))
-        self.log('test_MAE', mae, batch_size=self.args.batch_size)
-        return mae
+        mse = float(np.mean(np.square(prediction.cpu().detach().numpy() - target.cpu().detach().numpy())))
+        self.log('test_MSE', mse, batch_size=self.args.batch_size)
+        return mse
 
     def configure_optimizers(self):
         self.trainer.fit_loop.setup_data()
