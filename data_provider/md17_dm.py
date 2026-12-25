@@ -52,7 +52,7 @@ class MD17DM(L.LightningDataModule):
             len(self.dataset),
             self.args.train_size,
             self.args.val_size,
-            len(self.dataset) - self.args.train_size - self.args.val_size,
+            self.args.test_size,
             self.args.seed
         )
         print(
@@ -108,13 +108,12 @@ class MD17DM(L.LightningDataModule):
         parser = parent_parser.add_argument_group("Data module")
         parser.add_argument('--root', type=str, default='./data', help='Root directory for dataset')
         parser.add_argument('--dataset_arg', type=str, default='homo', help='Property to predict')
-        parser.add_argument('--train_size', type=int, default=100000, help='Size of the training set')
-        parser.add_argument('--val_size', type=int, default=17748, help='Size of the validation set')
-        parser.add_argument('--test_size', type=int, default=13083, help='Size of the test set')
+        parser.add_argument('--train_size', type=int, default=9500, help='Training frames per molecule')
+        parser.add_argument('--val_size', type=int, default=500, help='Validation frames per molecule')
+        parser.add_argument('--test_size', type=int, default=None, help='Test frames per molecule (default: all remaining frames)')
         parser.add_argument('--batch_size', type=int, default=32, help='Batch size for training')
         parser.add_argument('--inference_batch_size', type=int, default=32, help='Batch size for inference')
         parser.add_argument('--num_workers', type=int, default=4, help='Number of workers for data loading')
         parser.add_argument('--aug_translation', action='store_true', default=False, help='Whether to apply translation augmentation')
         parser.add_argument('--aug_translation_scale', type=float, default=0.1, help='Translation scale for augmentation')
         return parent_parser
- 
