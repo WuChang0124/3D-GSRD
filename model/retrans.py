@@ -860,7 +860,7 @@ class RelaTransEncoder(nn.Module):
                 pred = self.output_model.pre_reduce(x=h,v=vec,z=data.z,pos=data.pos,batch=data.batch)
                 pred = scatter_sum(pred, data.batch, dim=0)
                 pred = self.output_model.post_reduce(pred)
-                return pred, vec
+            return pred, vec
 
         return h, vec
 
