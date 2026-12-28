@@ -168,10 +168,9 @@ class AutoEncoderTrainer(L.LightningModule):
         return mse
 
     def configure_optimizers(self):
-        self.trainer.fit_loop.setup_data()
         warmup_steps = self.args.warmup_steps
         optimizer = torch.optim.AdamW(self.parameters(), lr=self.args.init_lr, weight_decay=self.args.weight_decay)
-        max_iters = self.args.max_epochs * len(self.trainer.train_dataloader) // self.args.accumulate_grad_batches
+        max_iters = self.trainer.estimated_stepping_batches
         assert max_iters > warmup_steps
         if self.args.scheduler == 'linear_warmup_cosine_lr':
             self.scheduler = LinearWarmupCosineLRSchedulerV2(optimizer, max_iters, self.args.min_lr, self.args.init_lr, warmup_steps, self.args.warmup_lr)
@@ -219,6 +218,7 @@ def main(args):
     trainer = L.Trainer(
         max_epochs=args.max_epochs,
         max_steps=args.max_steps,
+        accumulate_grad_batches=args.accumulate_grad_batches,
         accelerator=args.accelerator,
         devices=args.devices,
         precision=args.precision,

@@ -1,5 +1,4 @@
 import math
-import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -106,9 +105,9 @@ class EncoderTrainer(L.LightningModule):
         prediction, vec = self.model(batch, batch.x, batch.edge_index, batch.edge_attr, batch.pos)
         if self.args.dataset_arg=='isotropic_polarizability' or self.args.dataset_arg=='homo' or self.args.dataset_arg=='lumo' or self.args.dataset_arg=='gap' or self.args.dataset_arg=='zpve' or self.args.dataset_arg=='heat_capacity':
             prediction = prediction*self.std + self.mean
-        target = batch.y
-        mae = float(np.mean(np.abs(prediction.to(torch.float32).cpu().detach().numpy() - target.to(torch.float32).cpu().detach().numpy())))
-        self.log('test_MAE', mae, batch_size=self.args.batch_size)
+        target = batch.y.reshape_as(prediction)
+        mae = (prediction.float() - target.float()).abs().mean()
+        self.log('test_MAE', mae, batch_size=target.numel())
         return mae
 
     def configure_optimizers(self):
@@ -134,6 +133,8 @@ class EncoderTrainer(L.LightningModule):
         return optimizer
     
 def main(args):
+    if args.test_only and not args.checkpoint_path:
+        raise ValueError("--test_only requires --checkpoint_path to a fine-tuned QM9 checkpoint")
     L.seed_everything(args.seed,workers=True)
     dm = QM9DM(args)
     dm.setup("fit")
@@ -150,7 +151,7 @@ def main(args):
             args=args
         )
     trainer_model = EncoderTrainer(model,mean,std, args)
-    if args.checkpoint_path:
+    if args.checkpoint_path and not args.test_only:
         trainer_model.model = load_encoder_params(trainer_model.model,args.checkpoint_path)
     trainer_model.model = torch.compile(trainer_model.model, dynamic=True, fullgraph=False, disable=args.disable_compile)
 
@@ -168,7 +169,7 @@ def main(args):
     )
 
     if args.test_only:
-        trainer.test(trainer_model, datamodule=dm)
+        trainer.test(trainer_model, datamodule=dm, ckpt_path=args.checkpoint_path)
     else:
         trainer.fit(trainer_model, datamodule=dm)
         trainer.test(trainer_model, datamodule=dm)
@@ -191,7 +192,7 @@ if __name__ == '__main__':
     parser.add_argument('--decoder_blocks', type=int, default=2)
     parser.add_argument('--disable_compile', action='store_true', default=False)
     parser.add_argument('--detect_anomaly', action='store_true', default=False)
-    parser.add_argument('--test_only', action='store_true', default=False, help='Only run the test using the last checkpoint')
+    parser.add_argument('--test_only', action='store_true', default=False, help='Evaluate a full fine-tuned checkpoint specified by --checkpoint_path')
 
     parser.add_argument('--max_epochs', type=int, default=2000)
     parser.add_argument('--max_steps', type=int, default=5000000)

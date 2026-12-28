@@ -35,6 +35,8 @@ bash ft_qm9.sh
 
 Please note that if the `dataset_arg` is set to `energy_U0`、`energy_U`、`enthalpy_H` and `free_energy`, add `--prior_model` in the script.
 
+To evaluate a fine-tuned QM9 model, use `--test_only --checkpoint_path /path/to/finetuned.ckpt` with the same task, split, architecture, prior and compilation settings as in fine-tuning. This restores the full Lightning checkpoint, including the prediction head.
+
 ## Finetuning for MD17
 
 The `checkpoint_path` argument should be set to the path of the actual pretrained model checkpoint. In this script, the subtask is set to `md17_aspirin`, but it can be replaced with other subtasks such as `md17_benzene2017`, `md17_ethanol`, `md17_malonaldehyde`, `md17_naphthalene`, `md17_salicylic`, `md17_toluene`, `md17_uracil`. Run the following script:

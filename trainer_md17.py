@@ -1,6 +1,5 @@
 import math
 from typing import List, Optional
-import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -165,42 +164,20 @@ class EncoderTrainer(L.LightningModule):
             return loss
 
     def test_step(self, batch, batch_idx):
-        with torch.set_grad_enabled(True):
-            pos_ = batch.pos.clone()
-
+        with torch.set_grad_enabled(self.energy_and_force):
+            pos = batch.pos.detach().requires_grad_(self.energy_and_force)
+            pre_e, _ = self.model(batch, batch.x, batch.edge_index, batch.edge_attr, pos)
+            energy = pre_e * self.std + self.mean
             if self.energy_and_force:
-                pos_.requires_grad_(True)
+                force = -torch.autograd.grad(energy.sum(), pos)[0]
 
-            target_e = batch.y
-            target_f = batch.dy
-
-            pre_e, vec = self.model(batch, batch.x, batch.edge_index, batch.edge_attr, pos_)
-
-            _pre_e = pre_e * self.std + self.mean
-            # e_mae
-            if isinstance(target_e, torch.Tensor):
-                e_mae = torch.mean(torch.abs(_pre_e - target_e)).cpu().item()
-            else:
-                e_mae = float(np.mean(np.absolute(_pre_e - target_e)))
-
-            if self.energy_and_force:
-                pre_f = -torch.autograd.grad(
-                    outputs=_pre_e,
-                    inputs=pos_,
-                    grad_outputs=torch.ones_like(_pre_e),
-                    create_graph=True,
-                    retain_graph=True
-                )[0]
-                # f_mae
-                if isinstance(target_f, torch.Tensor):
-                    f_mae = torch.mean(torch.abs(pre_f - target_f)).cpu().item()
-                else:
-                    f_mae = float(np.mean(np.absolute(pre_f - target_f)))
-    
-                self.log('test_e_MAE', e_mae, batch_size=self.args.batch_size)
-                self.log('test_f_MAE', f_mae, batch_size=self.args.batch_size)
-                return e_mae, f_mae
-        self.log('test_e_MAE', e_mae, batch_size=self.args.batch_size)
+        # Each frame has one energy. Match [B] labels to [B, 1] predictions.
+        e_mae = (energy.detach() - batch.y.reshape_as(energy)).abs().mean()
+        self.log('test_e_MAE', e_mae, batch_size=energy.numel())
+        if self.energy_and_force:
+            f_mae = (force - batch.dy).abs().mean()
+            self.log('test_f_MAE', f_mae, batch_size=batch.dy.numel())
+            return e_mae, f_mae
         return e_mae
 
     def configure_optimizers(self):
@@ -252,6 +229,7 @@ def main(args):
     trainer = L.Trainer(
         max_epochs=args.max_epochs,
         max_steps=args.max_steps,
+        inference_mode=False,  # Validation and testing differentiate energy w.r.t. positions.
         accelerator=args.accelerator,
         devices=args.devices,
         precision=args.precision,
